@@ -14,15 +14,7 @@ Thin-bezel Intel laptops (12th–14th Gen ThinkPad X1 Carbon, Dell XPS, HP Drago
 
 ### How This Workflow Solves It
 
-```mermaid
-flowchart LR
-    Sensor["OV2740 MIPI Sensor"] --> ISP["Intel IPU6 Hardware ISP\n(intel_ipu6_psys + ipu6ep HAL)"]
-    ISP --> GSt["icamerasrc -> YUY2\n(corrected-webcam.service)"]
-    GSt --> Loop["/dev/video0\n(v4l2loopback exclusive_caps=1)"]
-    Loop --> WP["WirePlumber / PipeWire\n('Integrated Camera')"]
-    WP --> Meet["Google Meet / Zoom / Firefox / Brave"]
-    Toggle["Desktop App / CLI\n(toggle-webcam)"] -. "Start/Stop + WirePlumber refresh" .-> GSt
-```
+![Intel IPU6 Webcam Pipeline Architecture](assets/pipeline.svg)
 
 * **Windows-parity image quality:** Routes the sensor through Intel's hardware ISP (`icamerasrc` + factory `.aiqb` tuning profile) for proper color correction, white balance, auto-exposure, and hardware denoising.
 * **Clean device list:** WirePlumber rules hide both the uncalibrated `libcamera` node and all 32 dummy `Intel IPU6 ISYS Capture` nodes, exposing only a single `"Integrated Camera"`.
