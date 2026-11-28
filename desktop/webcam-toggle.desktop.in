@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Webcam On / Off
+GenericName=Webcam control
+Comment=Turn the Intel IPU6 MIPI webcam feed on or off
+Exec=@HOME@/.local/bin/toggle-webcam toggle
+Icon=camera-web
+Terminal=false
+Categories=AudioVideo;Utility;
+Keywords=Camera;Webcam;Privacy;Meet;IPU6;
+StartupNotify=false
+Actions=TurnOn;TurnOff;
+
+[Desktop Action TurnOn]
+Name=Turn Webcam On
+Exec=@HOME@/.local/bin/toggle-webcam on
+
+[Desktop Action TurnOff]
+Name=Turn Webcam Off
+Exec=@HOME@/.local/bin/toggle-webcam off

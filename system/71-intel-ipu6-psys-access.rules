@@ -1,0 +1,2 @@
+# Permit local users in the 'video' group to submit ISP jobs to Intel IPU6 PSYS.
+SUBSYSTEM=="intel-ipu6-psys", KERNEL=="ipu-psys*", GROUP="video", MODE="0660"

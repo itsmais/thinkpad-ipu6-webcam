@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/ipu6-webcam/config"
+if [ -f "$CONFIG_FILE" ]; then
+  # shellcheck disable=SC1090
+  . "$CONFIG_FILE"
+fi
+
+VIDEO_DEVICE="${WEBCAM_DEVICE:-/dev/video0}"
+WIDTH="${WEBCAM_WIDTH:-1280}"
+HEIGHT="${WEBCAM_HEIGHT:-720}"
+FPS="${WEBCAM_FPS:-30/1}"
+
+# Intel's IPU6 HAL loads the laptop's factory sensor tuning profile (.aiqb) and
+# runs auto-exposure, white balance, color correction, and denoising on the ISP.
+# Converting NV12 -> YUY2 ensures maximum compatibility with Chromium/WebRTC
+# (Google Meet, Zoom, Teams) and Firefox through v4l2loopback.
+exec /usr/bin/gst-launch-1.0 -e -q \
+  icamerasrc \
+  ! "video/x-raw,format=NV12,width=${WIDTH},height=${HEIGHT},framerate=${FPS}" \
+  ! videoconvert \
+  ! video/x-raw,format=YUY2 \
+  ! v4l2sink "device=${VIDEO_DEVICE}" sync=false

@@ -1,0 +1,60 @@
+# Hide uncalibrated system libcamera nodes (e.g. Debian 13's libcamera 0.4 SoftISP)
+# and raw Intel IPU6 ISYS V4L2 capture nodes (video1..video32) so browsers and
+# conferencing apps only pick the hardware-ISP-corrected v4l2loopback device.
+
+monitor.libcamera.rules = [
+  {
+    matches = [
+      {
+        device.name = "~libcamera_device.*"
+      }
+    ]
+    actions = {
+      update-props = {
+        device.disabled = true
+      }
+    }
+  }
+]
+
+monitor.v4l2.rules = [
+  {
+    matches = [
+      {
+        device.name = "~v4l2_device.pci-0000_00_05.*"
+      }
+    ]
+    actions = {
+      update-props = {
+        device.disabled = true
+      }
+    }
+  }
+  {
+    matches = [
+      {
+        device.name = "v4l2_device._sys_devices_virtual_video4linux_video@VIDEO_NR@"
+      }
+    ]
+    actions = {
+      update-props = {
+        device.description = "Integrated Camera"
+        device.product.name = "Integrated Camera"
+      }
+    }
+  }
+  {
+    matches = [
+      {
+        node.name = "v4l2_input._sys_devices_virtual_video4linux_video@VIDEO_NR@"
+      }
+    ]
+    actions = {
+      update-props = {
+        node.description = "Integrated Camera"
+        node.nick = "Integrated Camera"
+        priority.session = 2000
+      }
+    }
+  }
+]
