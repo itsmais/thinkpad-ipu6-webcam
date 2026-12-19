@@ -1,58 +1,17 @@
-# Automatic Intel IPU6 webcam for ThinkPad
+# Automatic ThinkPad IPU6 webcam for Debian 13
 
-The camera starts when an app requests video and stops when the app
-releases the stream. A virtual camera stays visible between calls.
-Previews and background tabs can keep the sensor active. Use the
-physical shutter for privacy.
+The virtual camera stays available between calls. The Intel sensor starts
+when an app streams video and stops when the reader releases it. Browser
+previews and background tabs can keep it active. Use the physical shutter
+for privacy.
 
-![Camera pipeline](assets/pipeline.svg)
+## Reinstall on the same laptop
 
-## Tested configuration
-
-ThinkPad X1 Carbon Gen 11 with OV2740, Debian 13 x86-64, Python 3,
-v4l2loopback 0.15.0, WirePlumber and Brave. Automatic activation uses
-the driver's private client usage event. Older drivers may lack it.
-
-## Prerequisites
-
-> [!IMPORTANT]
-> This repository contains **zero proprietary Intel binaries**. Before or after installing these scripts, you need the base IPU6 PSYS kernel module, Intel Camera HAL for your CPU generation (`ipu6ep` for 12th/13th Gen Alder/Raptor Lake, `ipu6epmtl` for Meteor Lake), `gstreamer1.0-icamera`, and `v4l2loopback-dkms`.
-
-### 1. Base packages (Debian 13 Trixie)
-
-```bash
-sudo apt update
-sudo apt install -y \
-  dkms linux-headers-amd64 v4l2loopback-dkms \
-  gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-  pipewire wireplumber python3 v4l-utils
-sudo usermod -aG video "$USER"
-```
-
-### 2. Intel IPU6 PSYS driver & Camera HAL (`icamerasrc`)
-
-On Debian 13 (Kernel `6.12`), `intel_ipu6_isys` is in-tree, while `intel_ipu6_psys` and the userspace HAL come from Intel's upstream repositories or Canonical's OEM IPU6 packages:
-
-* **Kernel PSYS module (`intel_ipu6_psys`):** Install via DKMS from [intel/ipu6-drivers](https://github.com/intel/ipu6-drivers) (note: if UEFI Secure Boot is enabled, enroll your `/var/lib/dkms/mok.pub` key via `mokutil --import`).
-* **Userspace HAL + GStreamer plugin:** Build from [intel/ipu6-camera-bins](https://github.com/intel/ipu6-camera-bins), [intel/ipu6-camera-hal](https://github.com/intel/ipu6-camera-hal), and [intel/icamerasrc](https://github.com/intel/icamerasrc), or install the matching `libcamhal-ipu6ep`, `libia-*-ipu6ep0`, and `gstreamer1.0-icamera` packages from Canonical's [`ppa:oem-solutions-group/intel-ipu6`](https://launchpad.net/~oem-solutions-group/+archive/ubuntu/intel-ipu6).
-
-Verify the hardware ISP pipeline can see your camera:
-
-```bash
-ls -l /dev/ipu-psys0
-gst-inspect-1.0 icamerasrc
-```
-
-### 3. Browser WebRTC PipeWire setting
-
-* **Brave / Chrome / Chromium:** Enable `chrome://flags/#enable-webrtc-pipewire-capturer` (or launch with `--enable-features=WebRtcPipeWireCamera`).
-* **Firefox:** In `about:config`, verify `media.webrtc.camera.allow-pipewire` is `true`.
-
----
-
-## Installation
-
-Clone this repository and run `./install.sh` as your regular desktop user:
+This installer targets a **ThinkPad X1 Carbon Gen 11 with OV2740 and
+IPU6EP**, running Debian 13 (Trixie) amd64 with the stock 6.12 kernel.
+Use a normal graphical desktop session with systemd, internet access,
+Git, sudo and Debian's standard `main` and `non-free-firmware` components.
+The tested machine has Secure Boot disabled.
 
 ```bash
 git clone https://github.com/itsmais/thinkpad-ipu6-webcam.git
@@ -60,53 +19,82 @@ cd thinkpad-ipu6-webcam
 ./install.sh
 ```
 
-By default, `./install.sh` pins `v4l2loopback` to `/dev/video0`. If `/dev/video0` is already claimed on boot (or you use an external USB camera), pin a dedicated device index such as `/dev/video42`:
+Run as your regular user. Enter your sudo password when prompted.
+**Reboot once after installation**, then start Brave from the desktop
+application menu. Allow camera access on each site you trust. Choose
+**Integrated Camera** (PipeWire) or **Intel MIPI Camera** (direct V4L2).
+There is no separate Brave command or daily webcam switch.
+
+With Secure Boot enabled, follow the installer's DKMS key instructions
+and confirm enrollment on the firmware screen during reboot. The script
+does not disable Secure Boot or automate firmware confirmation.
+
+## What the installer changes
+
+- Installs Debian firmware, the stock kernel and headers, DKMS,
+  v4l2loopback (0.15.0 or newer), GStreamer, PipeWire, WirePlumber,
+  Bubblewrap and supporting tools.
+- Builds the [Intel PSYS driver](https://github.com/intel/ipu6-drivers/tree/9766e218112f4173be9b0f06dfae27cb40c54f40)
+  with DKMS. Installs the 24 checksum-pinned camera packages listed in
+  [the manifest](system/camera-packages.sha256) from the
+  [OEM Solutions Group Noble archive](https://launchpad.net/~oem-solutions-group/+archive/ubuntu/intel-ipu6).
+  These include proprietary Intel libraries packaged for Ubuntu 24.04.
+  They were tested on this Debian machine. The Ubuntu repository is
+  never added to APT. Camera library updates require a new manifest.
+- Adds your user to the video group, installs udev and module rules,
+  and configures one exclusive loopback. Fresh installs use
+  `/dev/video42` to avoid raw IPU6 devices. An existing Intel MIPI
+  loopback keeps its number. Override with `./install.sh --video-nr 43`.
+- Installs the automatic user service at graphical login and WirePlumber
+  rules to hide raw IPU6 and libcamera devices. Reinstalling resets
+  capture settings to 1280×720 at 30 fps.
+- Installs native Brave from its signed APT repository if missing.
+  Backs up the desktop launcher and enables PipeWire capture. The launcher
+  masks raw IPU6 video nodes inside Brave using Bubblewrap. Starting Brave
+  another way first can bypass the filter. Snap and Flatpak are outside
+  this setup.
+
+![Camera pipeline](assets/pipeline.svg)
+
+## Before wiping the disk
+
+For extra protection against upstream downloads disappearing, save a
+copy of the pinned files on a separate disk. Run this from the clone
+on the working laptop, with curl installed. Replace the example path
+with a writable directory on your backup drive.
 
 ```bash
-./install.sh --video-nr 42
+IPU6_CACHE=/path/to/backup/ipu6 ./install.sh --verify-downloads
 ```
 
-*(Reboot once after first install if `v4l2loopback` was not already loaded with `exclusive_caps=1`.)*
+This checks SHA-256 hashes and simulates camera package installation
+without sudo. To reuse that copy, run
+`IPU6_CACHE=/path/to/backup/ipu6 ./install.sh` after cloning.
+Debian and Brave packages still require internet. The default cache is
+`~/.cache/ipu6-webcam` unless XDG_CACHE_HOME is set. Keep the backup private.
 
----
-
-## Usage
-
-The installer enables the automatic service at graphical login and
-removes the previous manual launcher and service on upgrade.
-Allow a few seconds for the first frame.
-
-### Brave on Debian
-
-If raw cameras appear despite PipeWire filtering, install `bubblewrap`
-and run `./configure-brave.sh` after installing the webcam. This backs up
-the desktop entry and masks Intel IPU6 ISYS capture nodes inside Brave's
-mount namespace. Fully quit Brave and reopen from the desktop launcher.
-Other launch paths can bypass this filter. Choose Integrated Camera
-(PipeWire) or Intel MIPI Camera (V4L2). Verify with
-`~/.local/bin/ipu6-brave --ipu6-list-devices` from v4l-utils.
-Run `./configure-brave.sh --restore` to restore the previous launcher.
-
-### Diagnostics
+## Verification and maintenance
 
 ```bash
 systemctl --user status ipu6-auto.service
-journalctl --user -u ipu6-auto.service -f
 wpctl status
+~/.local/bin/ipu6-brave --ipu6-list-devices
+journalctl --user -u ipu6-auto.service -f
 ```
 
-Open a camera preview and close it. Look for capture start and stop
-events in the journal. No images are saved by the service.
+Expect one camera source on this laptop. Open and close a site preview
+and look for capture start and stop events. Allow a few seconds for the
+first frame. The service does not save images. If capture fails, check
+`/dev/ipu-psys0`, `gst-inspect-1.0 icamerasrc` and `sudo dkms status`.
 
-Edit `~/.config/ipu6-webcam/config` and restart the service to change
-capture settings. Reinstalling resets these settings.
-
-### Uninstall
-
-Run `./uninstall.sh` to restore the previous Brave launcher and remove
-the user service and configuration. Add `--purge-system` to remove the
-system rules installed by this project.
+Use `./install.sh --user-only` to refresh user files on a configured
+system. This also configures native Brave when installed.
+`./configure-brave.sh --restore` restores the previous desktop entry.
+`./uninstall.sh` restores the launcher and removes the user service and
+configuration. Add `--purge-system` to remove this project's module and
+udev rules. Packages, DKMS driver, group membership, Brave repository
+and download cache remain installed.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+See [LICENSE](LICENSE). Third-party software retains its own licenses.

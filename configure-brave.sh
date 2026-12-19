@@ -17,4 +17,6 @@ mkdir -p "$dir" "$HOME/.local/bin"
 [[ -f "$backup" ]] || cp "$file" "$backup"
 grep -q '^Exec=/usr/bin/brave-browser-stable' "$backup"
 install -m 755 bin/ipu6-brave "$HOME/.local/bin/ipu6-brave"
-sed "s|^Exec=/usr/bin/brave-browser-stable|Exec=\"$HOME/.local/bin/ipu6-brave\"|" "$backup" > "$file"
+flag=--enable-features=WebRtcPipeWireCamera
+grep -q WebRtcPipeWireCamera "$backup" && flag=
+sed "s|^Exec=/usr/bin/brave-browser-stable|Exec=\"$HOME/.local/bin/ipu6-brave\" $flag|" "$backup" > "$file"

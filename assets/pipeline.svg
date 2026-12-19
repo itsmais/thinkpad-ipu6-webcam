@@ -30,7 +30,7 @@
   <rect x="624" y="26" width="244" height="78" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.5"/>
   <circle cx="644" cy="47" r="10" fill="#dbeafe"/>
   <text x="644" y="51" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif" font-size="11" font-weight="700" fill="#1d4ed8">3</text>
-  <text x="752" y="52" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif" font-size="14" font-weight="700" fill="#0f172a">corrected-webcam</text>
+  <text x="752" y="52" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif" font-size="14" font-weight="700" fill="#0f172a">ipu6-auto</text>
   <text x="746" y="78" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#1e40af">icamerasrc &#8594; YUY2 (720p30)</text>
 
   <!-- Arrow 3 -> 4 (Down) -->
@@ -39,11 +39,11 @@
 
   <!-- ================= ROW 2: Right -> Left (Steps 4, 5, 6) ================= -->
 
-  <!-- Step 4: v4l2loopback /dev/video0 -->
+  <!-- Step 4: v4l2loopback /dev/videoN -->
   <rect x="624" y="146" width="244" height="78" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
   <circle cx="644" cy="167" r="10" fill="#e2e8f0"/>
   <text x="644" y="171" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif" font-size="11" font-weight="700" fill="#334155">4</text>
-  <text x="752" y="172" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif" font-size="14" font-weight="700" fill="#0f172a">/dev/video0 Loopback</text>
+  <text x="752" y="172" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif" font-size="14" font-weight="700" fill="#0f172a">/dev/videoN Loopback</text>
   <text x="746" y="198" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">v4l2loopback (exclusive_caps)</text>
 
   <!-- Arrow 4 -> 5 (Left) -->
