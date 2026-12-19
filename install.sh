@@ -11,7 +11,7 @@ Usage: ./install.sh [OPTIONS]
 
 Options:
   --video-nr N    v4l2loopback /dev/videoN index to pin (default: 0)
-  --user-only     Only install user-level scripts, systemd unit, desktop entry,
+  --user-only     Only install user-level scripts, systemd unit,
                   and WirePlumber config (skip sudo /etc changes)
   -h, --help      Show this help message
 EOF
@@ -94,9 +94,7 @@ fi
 
 echo "==> Installing user scripts to ~/.local/bin..."
 mkdir -p "$HOME/.local/bin"
-install -m 0755 "$REPO_DIR/bin/corrected-webcam" "$HOME/.local/bin/corrected-webcam"
-install -m 0755 "$REPO_DIR/bin/toggle-webcam" "$HOME/.local/bin/toggle-webcam"
-
+install -m 0755 "$REPO_DIR/bin/ipu6-auto" "$HOME/.local/bin/ipu6-auto"
 echo "==> Writing user config (~/.config/ipu6-webcam/config)..."
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/ipu6-webcam"
 cat > "${XDG_CONFIG_HOME:-$HOME/.config}/ipu6-webcam/config" <<EOF
@@ -108,26 +106,18 @@ EOF
 
 echo "==> Installing systemd user service..."
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-install -m 0644 "$REPO_DIR/systemd/corrected-webcam.service" \
-  "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/corrected-webcam.service"
+# Upgrade from the manual launcher without leaving a second producer.
+systemctl --user disable --now corrected-webcam.service 2>/dev/null || true
+rm -f "$HOME/.local/bin/corrected-webcam" "$HOME/.local/bin/toggle-webcam" \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/corrected-webcam.service" \
+  "${XDG_DATA_HOME:-$HOME/.local/share}/applications/webcam-toggle.desktop"
+install -m 0644 "$REPO_DIR/systemd/ipu6-auto.service" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/ipu6-auto.service"
 systemctl --user daemon-reload
 
 echo "==> Installing WirePlumber camera routing rules..."
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/wireplumber/wireplumber.conf.d"
 sed "s/@VIDEO_NR@/$VIDEO_NR/g" "$REPO_DIR/wireplumber/51-ipu6-loopback-camera.conf.in" \
   > "${XDG_CONFIG_HOME:-$HOME/.config}/wireplumber/wireplumber.conf.d/51-ipu6-loopback-camera.conf"
-systemctl --user try-restart wireplumber.service || true
-
-echo "==> Installing desktop launcher (Webcam On / Off)..."
-mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ESCAPED_HOME="$(printf '%s' "$HOME" | sed 's/[\/&]/\\&/g')"
-sed "s/@HOME@/$ESCAPED_HOME/g" "$REPO_DIR/desktop/webcam-toggle.desktop.in" \
-  > "${XDG_DATA_HOME:-$HOME/.local/share}/applications/webcam-toggle.desktop"
-if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database "${XDG_DATA_HOME:-$HOME/.local/share}/applications" >/dev/null 2>&1 || true
-fi
-
-echo ""
-echo "Done! Installed Intel IPU6 on-demand webcam workflow (/dev/video${VIDEO_NR})."
-echo "  - Desktop app: search for 'Webcam On / Off'"
-echo "  - CLI toggle : ~/.local/bin/toggle-webcam [on|off|toggle|status]"
+systemctl --user enable ipu6-auto.service
+systemctl --user restart ipu6-auto.service
+echo "Automatic webcam service enabled for /dev/video${VIDEO_NR}."

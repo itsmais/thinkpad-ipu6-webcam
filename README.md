@@ -1,35 +1,17 @@
-# Intel IPU6 On-Demand Webcam Workflow (ThinkPad X1 Carbon Gen 11 / Debian 13)
+# Automatic Intel IPU6 webcam for ThinkPad
 
-Get **Windows-quality webcam footage** and **reliable Google Meet / WebRTC detection** on Intel IPU6 MIPI laptops (such as the **Lenovo ThinkPad X1 Carbon Gen 11** with the **OmniVision `ov2740`** sensor) — without keeping your camera LED lit and draining battery 24/7.
+The camera starts when an app requests video and stops when the app
+releases the stream. A virtual camera stays visible between calls.
+Previews and background tabs can keep the sensor active. Use the
+physical shutter for privacy.
 
----
+![Camera pipeline](assets/pipeline.svg)
 
-## Why This Exists
+## Tested configuration
 
-Thin-bezel Intel laptops (12th–14th Gen ThinkPad X1 Carbon, Dell XPS, HP Dragonfly) replaced standard USB UVC webcams with raw **MIPI CSI-2 sensors (`ov2740`)** wired directly into Intel's **IPU6** ISP. On Linux — and especially **Debian 13 (Trixie)** — users hit three painful problems:
-
-1. **Green, noisy, flickering video out of the box:** Mainline Linux (`6.10+`) only includes the input capture driver (`intel_ipu6_isys`), *not* the hardware ISP (`intel_ipu6_psys`). Debian 13 falls back to `libcamera` `0.4`'s uncalibrated CPU SoftISP, resulting in heavy green color casts, grain, and pulsing auto-exposure compared to Windows.
-2. **Broken Google Meet / browser detection:** Browsers cannot read Intel's `icamerasrc` GStreamer plugin directly, and raw `intel_ipu6_isys` exposes 32 non-functional `/dev/video*` capture nodes (`Intel IPU6 ISYS Capture 0..31`) that confuse apps. Bridging through `v4l2loopback` with `exclusive_caps=1` (required by Chromium/WebRTC) means `/dev/video0` does **not** advertise capture capabilities until frames are actively flowing — so WirePlumber and Google Meet fail to detect the camera unless WirePlumber re-probes after the stream starts.
-3. **Privacy LED & battery drain (or `v4l2-relayd` hangs):** Running `icamerasrc -> v4l2loopback` continuously at boot leaves the physical camera LED permanently on and draws ~1–2W of idle power, while `v4l2-relayd` is unavailable in Debian main repositories and frequently deadlocks with PipeWire/WirePlumber.
-
-### How This Workflow Solves It
-
-![Intel IPU6 Webcam Pipeline Architecture](assets/pipeline.svg)
-
-* **Windows-parity image quality:** Routes the sensor through Intel's hardware ISP (`icamerasrc` + factory `.aiqb` tuning profile) for proper color correction, white balance, auto-exposure, and hardware denoising.
-* **Clean device list:** WirePlumber rules hide both the uncalibrated `libcamera` node and all 32 dummy `Intel IPU6 ISYS Capture` nodes, exposing only a single `"Integrated Camera"`.
-* **Explicit On / Off desktop & CLI toggle:** Sensor and privacy LED stay completely off by default. Clicking **Webcam On / Off** (or running `toggle-webcam on`) starts the hardware ISP feed, refreshes WirePlumber once `YUY2` frames are live, and sends a desktop notification when ready for Google Meet.
-
----
-
-## Tested Hardware & OS
-
-* **Laptop:** Lenovo ThinkPad X1 Carbon Gen 11 (`21HN`, 13th Gen Intel Raptor Lake `ipu6ep`)
-* **Sensor:** OmniVision `ov2740` (`ov2740 17-0036`)
-* **OS:** Debian GNU/Linux 13 (Trixie), Kernel `6.12+` (also works on Ubuntu 24.04+ / PipeWire desktops)
-* **Browsers:** Brave / Chromium / Google Chrome, Firefox
-
----
+ThinkPad X1 Carbon Gen 11 with OV2740, Debian 13 x86-64, Python 3,
+v4l2loopback 0.15.0, WirePlumber and Brave. Automatic activation uses
+the driver's private client usage event. Older drivers may lack it.
 
 ## Prerequisites
 
@@ -43,7 +25,7 @@ sudo apt update
 sudo apt install -y \
   dkms linux-headers-amd64 v4l2loopback-dkms \
   gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-  pipewire wireplumber libnotify-bin
+  pipewire wireplumber python3 v4l-utils
 sudo usermod -aG video "$USER"
 ```
 
@@ -90,42 +72,40 @@ By default, `./install.sh` pins `v4l2loopback` to `/dev/video0`. If `/dev/video0
 
 ## Usage
 
-### Desktop Launcher
-Open your application launcher (GNOME / KDE / Rofi) and run **Webcam On / Off** (right-click also provides explicit **Turn Webcam On** and **Turn Webcam Off** actions):
+The installer enables the automatic service at graphical login and
+removes the previous manual launcher and service on upgrade.
+Allow a few seconds for the first frame.
 
-1. Click **Webcam On / Off** before joining a call — after ~3 seconds you'll get a notification: *"Intel MIPI Camera is ready for Google Meet / WebRTC."*
-2. Join your Google Meet / Zoom / Teams call (`Integrated Camera` will be selected automatically).
-3. Click **Webcam On / Off** again when done to power down the sensor and turn off the camera LED.
+### Brave on Debian
 
-### Command Line
+If raw cameras appear despite PipeWire filtering, install `bubblewrap`
+and run `./configure-brave.sh` after installing the webcam. This backs up
+the desktop entry and masks Intel IPU6 ISYS capture nodes inside Brave's
+mount namespace. Fully quit Brave and reopen from the desktop launcher.
+Other launch paths can bypass this filter. Choose Integrated Camera
+(PipeWire) or Intel MIPI Camera (V4L2). Verify with
+`~/.local/bin/ipu6-brave --ipu6-list-devices` from v4l-utils.
+Run `./configure-brave.sh --restore` to restore the previous launcher.
+
+### Diagnostics
 
 ```bash
-~/.local/bin/toggle-webcam on      # Start ISP stream & refresh WirePlumber
-~/.local/bin/toggle-webcam off     # Stop stream & power off sensor/LED
-~/.local/bin/toggle-webcam toggle  # Toggle current state
-~/.local/bin/toggle-webcam status  # Prints 'on' (exit 0) or 'off' (exit 1)
+systemctl --user status ipu6-auto.service
+journalctl --user -u ipu6-auto.service -f
+wpctl status
 ```
 
-Optional resolution/FPS overrides can be edited in `~/.config/ipu6-webcam/config`.
+Open a camera preview and close it. Look for capture start and stop
+events in the journal. No images are saved by the service.
+
+Edit `~/.config/ipu6-webcam/config` and restart the service to change
+capture settings. Reinstalling resets these settings.
 
 ### Uninstall
 
-```bash
-./uninstall.sh                # Remove user scripts, service, desktop entry, WirePlumber rule
-./uninstall.sh --purge-system # Also remove /etc modprobe, modules-load, and udev rules
-```
-
----
-
-## Hardware ISP (`icamerasrc`) vs. Open-Source `libcamera` SoftISP
-
-| Aspect | This Repo (`icamerasrc` Hardware ISP) | Mainline `libcamera` SoftISP |
-| :--- | :--- | :--- |
-| **Image quality (`ov2740`)** | Matches Windows (factory `.aiqb` color, AE, hardware denoise) | Poor on Debian 13 (`libcamera` 0.4); newer `0.5+`/`0.7+` requires custom `ov2740.yaml` tuning |
-| **CPU usage during calls** | Very low (offloaded to IPU6 PSYS) | Higher (CPU demosaicing & color processing) |
-| **Kernel upgrades & Secure Boot** | Requires `ipu6-drivers` DKMS + MOK signing if Secure Boot is on | Pure in-tree (`6.10+`), no out-of-tree DKMS needed |
-
----
+Run `./uninstall.sh` to restore the previous Brave launcher and remove
+the user service and configuration. Add `--purge-system` to remove the
+system rules installed by this project.
 
 ## License
 

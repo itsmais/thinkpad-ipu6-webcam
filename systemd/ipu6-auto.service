@@ -1,0 +1,16 @@
+[Unit]
+Description=On-demand Intel IPU6 camera
+After=wireplumber.service
+PartOf=graphical-session.target
+
+[Service]
+EnvironmentFile=%E/ipu6-webcam/config
+ExecStart=%h/.local/bin/ipu6-auto ${WEBCAM_DEVICE} ${WEBCAM_WIDTH} ${WEBCAM_HEIGHT} ${WEBCAM_FPS}
+ExecStartPost=/bin/sh -c 'sleep 1 && systemctl --user --no-block try-restart wireplumber.service'
+ExecStopPost=/bin/sh -c 'systemctl --user --no-block try-restart wireplumber.service'
+TimeoutStopSec=4
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

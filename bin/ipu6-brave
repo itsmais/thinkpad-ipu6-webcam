@@ -1,0 +1,14 @@
+#!/bin/bash
+# Hide raw sensor endpoints only in this browser process tree.
+set -eu
+mounts=()
+for node in /sys/class/video4linux/video[0-9]*; do
+    [[ -r "$node/name" ]] || continue
+    [[ $(<"$node/name") == "Intel IPU6 ISYS Capture "* ]] || continue
+    mounts+=(--ro-bind /dev/null "/dev/${node##*/}")
+done
+args=(/usr/bin/brave-browser-stable "$@")
+if [[ ${1:-} == --ipu6-list-devices ]]; then
+    args=(v4l2-ctl --list-devices)
+fi
+exec /usr/bin/bwrap --dev-bind / / "${mounts[@]}" -- "${args[@]}"

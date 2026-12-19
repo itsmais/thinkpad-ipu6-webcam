@@ -1,0 +1,87 @@
+#!/usr/bin/python3
+"""Keep a loopback producer open and run Intel HAL only during capture."""
+import fcntl
+import os
+import select
+import struct
+import subprocess
+import sys
+
+# Linux x86-64 videodev2.h and v4l2loopback 0.15 private event ABI.
+S_FMT = 0xc0d05605
+SUBSCRIBE = 0x4020565a
+DQEVENT = 0x80885659
+CLIENT_USAGE = 0x08000000 + 0x08E00000 + 1
+
+
+def stop(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    os.close(proc.frames)
+
+
+def run(device, width, height, fps):
+    fd = os.open(device, os.O_RDWR | os.O_NONBLOCK)
+    fmt = bytearray(208)
+    struct.pack_into('I4xII4sI', fmt, 0, 2, width, height, b'YUYV', 1)
+    fcntl.ioctl(fd, S_FMT, fmt)
+    size = width * height * 2
+    if struct.unpack_from('II4s', fmt, 8) != (width, height, b'YUYV'):
+        raise RuntimeError('Unexpected loopback format')
+    fcntl.ioctl(fd, SUBSCRIBE, struct.pack('III20x', CLIENT_USAGE, 0, 1))
+    black = b'\x10\x80' * (size // 2)
+    os.write(fd, black)
+    poll = select.poll()
+    poll.register(fd, select.POLLPRI)
+    proc = None
+    frame = bytearray()
+    print('Waiting for readers', flush=True)
+    try:
+        while True:
+            events = dict(poll.poll(8000 if proc else None))
+            if not events:
+                raise TimeoutError('Camera stalled')
+            if fd in events:
+                event = bytearray(136)
+                fcntl.ioctl(fd, DQEVENT, event)
+                active = struct.unpack_from('I', event, 8)[0]
+                if active and not proc:
+                    print('Capture started', flush=True)
+                    reader, writer = os.pipe()
+                    proc = subprocess.Popen([
+                        '/usr/bin/gst-launch-1.0', '-q', 'icamerasrc', '!',
+                        f'video/x-raw,format=NV12,width={width},height={height},framerate={fps}',
+                        '!', 'videoconvert', '!', 'video/x-raw,format=YUY2',
+                        '!', 'fdsink', f'fd={writer}', 'sync=false'], pass_fds=(writer,))
+                    os.close(writer)
+                    proc.frames = reader
+                    poll.register(proc.frames, select.POLLIN)
+                elif not active and proc:
+                    poll.unregister(proc.frames)
+                    stop(proc)
+                    proc = None
+                    frame.clear()
+                    os.write(fd, black)
+                    print('Capture stopped', flush=True)
+                continue
+            if proc:
+                chunk = os.read(proc.frames, size - len(frame))
+                if not chunk:
+                    raise RuntimeError('Camera pipeline exited')
+                frame.extend(chunk)
+                if len(frame) == size:
+                    if os.write(fd, frame) != size:
+                        raise IOError('Short loopback write')
+                    frame.clear()
+    finally:
+        if proc:
+            stop(proc)
+        os.close(fd)
+
+
+if __name__ == '__main__':
+    run(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
