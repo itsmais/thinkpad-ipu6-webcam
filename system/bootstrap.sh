@@ -11,12 +11,23 @@ fi
 cache=${IPU6_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ipu6-webcam}
 mkdir -p "$cache"
 cache=$(realpath "$cache")
+valid_file() {
+    [[ -f $1 ]] && echo "$2  $1" | sha256sum --check --status
+}
+
 fetch() {
     local url=$1 file=$2 hash=$3
-    if ! echo "$hash  $file" | sha256sum --check --status; then
-        curl --fail --location --proto '=https' --retry 3 --silent --show-error "$url" -o "$file"
-        echo "$hash  $file" | sha256sum --check
+    local bundled="../vendor/ipu6/${file##*/}"
+    if valid_file "$file" "$hash"; then
+        return
     fi
+    if valid_file "$bundled" "$hash"; then
+        cp "$bundled" "$file"
+    else
+        echo "Fetching ${file##*/} from upstream"
+        curl --fail --location --proto '=https' --retry 3 --silent --show-error "$url" -o "$file"
+    fi
+    echo "$hash  $file" | sha256sum --check
 }
 
 if [[ ${1:-} != --verify-downloads ]]; then

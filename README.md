@@ -56,22 +56,19 @@ does not disable Secure Boot or automate firmware confirmation.
 
 ![Camera pipeline](assets/pipeline.svg)
 
-## Before wiping the disk
+## Bundled Intel backup
 
-For extra protection against upstream downloads disappearing, save a
-copy of the pinned files on a separate disk. Run this from the clone
-on the working laptop, with curl installed. Replace the example path
-with a writable directory on your backup drive.
+A normal Git clone includes [all 24 camera packages and the matching
+Intel driver source](vendor/ipu6/). No separate backup command or Git LFS
+is needed. The installer verifies SHA-256 checksums, using the local cache
+first, then the clone, then upstream if a file is missing or damaged.
+An unverified download stops installation.
 
-```bash
-IPU6_CACHE=/path/to/backup/ipu6 ./install.sh --verify-downloads
-```
-
-This checks SHA-256 hashes and simulates camera package installation
-without sudo. To reuse that copy, run
-`IPU6_CACHE=/path/to/backup/ipu6 ./install.sh` after cloning.
-Debian and Brave packages still require internet. The default cache is
-`~/.cache/ipu6-webcam` unless XDG_CACHE_HOME is set. Keep the backup private.
+Debian packages, Brave and its signing key still need internet on a fresh
+system. To keep a second copy, save the whole clone on a separate disk.
+Run `./install.sh --verify-downloads` to check the files and simulate APT
+installation without sudo. Set `IPU6_CACHE` to override the cache directory
+(default `~/.cache/ipu6-webcam` unless XDG_CACHE_HOME is set).
 
 ## Verification and maintenance
 
